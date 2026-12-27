@@ -162,6 +162,13 @@ textarea.essay:focus{border-color:var(--teal);outline:none}
 @media (prefers-color-scheme:dark){.score-hero .pct{color:var(--teal)}}
 .pending{margin-top:14px;background:var(--amber-bg);border:1.5px solid var(--gold);color:var(--amber);
   border-radius:11px;padding:12px 16px;font-weight:700;line-height:1.8}
+[hidden]{display:none!important}
+.send-status{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;
+  font-weight:800;border-radius:11px;padding:11px 16px;background:var(--paper2);
+  border:1.5px solid var(--line);color:var(--muted);line-height:1.7}
+.send-status.ok{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+.send-status.err{background:var(--red-bg);border-color:var(--red);color:var(--red)}
+.send-status .btn{padding:8px 18px;font-size:.95rem;min-height:40px}
 .breakdown{display:grid;gap:9px;margin-top:6px}
 .brow{display:flex;align-items:center;gap:12px;background:var(--paper2);border:1px solid var(--line);
   border-radius:11px;padding:11px 15px}
@@ -237,7 +244,7 @@ footer{text-align:center;color:var(--muted);margin-top:36px;font-size:.92rem;lin
       <li>تقدري تعلّمي أي سؤال بعلم ⚑ عشان ترجعيله، وتتنقّلي بين الأسئلة من «خريطة الأسئلة».</li>
       <li>إجاباتك بتتحفظ تلقائيًا على الجهاز، لو الصفحة اتقفلت وفتحتيها تاني هتكمّلي من مكانك والوقت شغّال.</li>
       <li>بعد التسليم هتظهر درجتك في الأجزاء الموضوعية من <b>75</b> فورًا مع مراجعة كاملة بالإجابات الصحيحة والشرح.</li>
-      <li>أسئلة المقالي (25 درجة) بيصححها بيسو: بعد التسليم اضغطي زر <b>«ابعت النتيجة لبيسو واتساب»</b> وهيتبعت له نتيجتك وإجابات المقالي كاملة عشان يطلّع الدرجة النهائية من 100.</li>
+      <li>أسئلة المقالي (25 درجة) بيصححها بيسو: نتيجتك وإجابات المقالي بتتبعت له <b>تلقائيًا</b> لحظة التسليم من غير ما تعملي أي حاجة، وهو يطلّع الدرجة النهائية من 100.</li>
     </ul>
     <label class="field" for="studentName">اسم الطالبة</label>
     <input class="name" id="studentName" type="text" placeholder="اكتبي اسمك هنا…" autocomplete="name">
@@ -276,7 +283,11 @@ footer{text-align:center;color:var(--muted);margin-top:36px;font-size:.92rem;lin
     <div class="big" id="scoreBig">0</div>
     <div class="of">من 75 درجة — الأجزاء الموضوعية (I – IV)</div>
     <div><span class="pct" id="scorePct"></span></div>
-    <div class="pending">المقالي (Part V) من 25 درجة بانتظار تصحيح بيسو — ابعتي له النتيجة بالزر اللي تحت، وهيضيف درجة المقالي ويطلّع درجتك النهائية من 100.</div>
+    <div class="pending">المقالي (Part V) من 25 درجة بانتظار تصحيح بيسو — نتيجتك وإجابات المقالي بتوصله تلقائيًا أول ما تسلّمي، وهيضيف درجة المقالي ويطلّع درجتك النهائية من 100. أزرار واتساب والنسخ اللي تحت للاحتياط بس.</div>
+    <div class="send-status" id="sendStatus" role="status" aria-live="polite">
+      <span id="sendStatusText">جاري إرسال النتيجة لبيسو تلقائيًا…</span>
+      <button class="btn btn-ghost" id="retrySendBtn" type="button" hidden>إعادة محاولة الإرسال 🔄</button>
+    </div>
     <div class="actions">
       <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener">ابعت النتيجة لبيسو واتساب 💬</a>
       <button class="btn btn-ghost" id="copyBtn" type="button">نسخ النتيجة 📋</button>
@@ -294,7 +305,7 @@ footer{text-align:center;color:var(--muted);margin-top:36px;font-size:.92rem;lin
     <button class="btn btn-ghost" id="retakeBtn" type="button">امتحان جديد من الأول</button>
     <p>الضغط على الزر ده هيمسح المحاولة الحالية ويبدأ امتحان جديد.</p>
   </div>
-  <footer>أحسنتِ يا تقى 🌸 راجعي الشرح تحت كل سؤال، وابعتي النتيجة لبيسو عشان درجة المقالي.</footer>
+  <footer>أحسنتِ يا تقى 🌸 راجعي الشرح تحت كل سؤال، ونتيجتك بتتبعت لبيسو تلقائيًا عشان درجة المقالي.</footer>
 </main>
 
 <!-- ============ MODAL / TOAST ============ -->
@@ -417,7 +428,7 @@ var LETTERS = ["A","B","C","D"];
 var state = null;
 function freshState(name){
   return {name:name||"", answers:{mcq:{},tf:{},complete:{},img:{},essay:{}},
-          flags:{}, endAt:0, submitted:false, submittedAt:0};
+          flags:{}, endAt:0, submitted:false, submittedAt:0, resultSent:false, resultSentAt:0};
 }
 function save(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
@@ -583,6 +594,80 @@ function resultMessage(g){
   lines.push("يا بيسو، صحّح المقالي من 25 وضيفه على "+g.total+" عشان تطلع الدرجة النهائية من 100 ❤️");
   return lines.join("\n");
 }
+/* ---- Automatic result submission to بيسو (email via FormSubmit) ---- */
+var RESULT_ENDPOINT = "https://formsubmit.co/ajax/e9a4f399f5b4c1935ee666f8457d29b7";
+var sendingResult = false;
+function setSendStatus(text, cls, showRetry){
+  var box = $("sendStatus"); if(!box) return;
+  box.className = "send-status" + (cls ? " "+cls : "");
+  $("sendStatusText").textContent = text;
+  $("retrySendBtn").hidden = !showRetry;
+}
+function fmtDuration(){
+  var secs = 0;
+  if(state.endAt && state.submittedAt)
+    secs = DURATION - Math.round((state.endAt - state.submittedAt)/1000);
+  secs = Math.max(0, Math.min(DURATION, secs));
+  var m = Math.floor(secs/60), sec = secs%60;
+  return m+" دقيقة و "+sec+" ثانية ("+m+":"+(sec<10?"0":"")+sec+")";
+}
+function wrongSummary(){
+  var list = [];
+  PARTS.forEach(function(p){
+    if(p.type==="essay") return;
+    p.data.forEach(function(_,i){
+      if(!gradeOne(p,i))
+        list.push(p.roman+" Q"+(i+1)+(isAnswered(p,i)?"":" (بدون إجابة)"));
+    });
+  });
+  return list.length ? list.join("، ") : "لا توجد أسئلة خاطئة 🎉";
+}
+function resultPayload(g){
+  var payload = {
+    _subject: "نتيجة امتحان تقى - "+state.name+" - "+g.total+"/75",
+    _template: "table",
+    name: state.name,
+    objective_score: g.total+" / 75",
+    part1_mcq: g.per.mcq+" / 30",
+    part2_truefalse: g.per.tf+" / 15",
+    part3_complete: g.per.complete+" / 10",
+    part4_images: g.per.img+" / 20",
+    duration: fmtDuration(),
+    submitted_at: new Date(state.submittedAt || Date.now()).toISOString(),
+    wrong_questions: wrongSummary()
+  };
+  ESSAY.forEach(function(item,i){
+    payload["essay"+(i+1)] = "السؤال: "+item.q+"\nالإجابة: "+
+      ((state.answers.essay[i]||"").trim() || "(لم تُجب)");
+  });
+  return payload;
+}
+function sendResult(){
+  if(state.resultSent){ setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false); return; }
+  if(sendingResult) return;
+  sendingResult = true;
+  var token = state.submittedAt;
+  setSendStatus("جاري إرسال النتيجة لبيسو تلقائيًا…","",false);
+  var done = function(){ sendingResult = false; };
+  fetch(RESULT_ENDPOINT, {
+    method: "POST",
+    headers: {"Content-Type":"application/json", "Accept":"application/json"},
+    body: JSON.stringify(resultPayload(grade()))
+  }).then(function(res){
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    return res.json().catch(function(){ return {}; });
+  }).then(function(data){
+    if(data && (data.success===false || data.success==="false"))
+      throw new Error("send rejected");
+    if(state.submitted && state.submittedAt===token){
+      state.resultSent = true; state.resultSentAt = Date.now(); save();
+      setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false);
+    }
+  }).catch(function(){
+    if(state.submitted && state.submittedAt===token)
+      setSendStatus("تعذّر إرسال النتيجة تلقائيًا — اتأكدي من النت وحاولي تاني، أو استخدمي زر واتساب تحت.","err",true);
+  }).then(done, done);
+}
 function showResult(){
   var g = grade();
   $("startScreen").hidden = true; $("examScreen").hidden = true; $("resultScreen").hidden = false;
@@ -604,6 +689,8 @@ function showResult(){
   $("reviewBody").innerHTML = PARTS.map(function(p){
     return partBanner(p) + p.data.map(function(_,i){ return questionHTML(p,i,true); }).join("");
   }).join("");
+  if(state.resultSent) setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false);
+  else if(!sendingResult) setSendStatus("جاري إرسال النتيجة لبيسو تلقائيًا…","",false);
   window.scrollTo({top:0,left:0,behavior:"instant"});
 }
 function copyText(text){
@@ -643,6 +730,7 @@ function submit(auto){
   state.submitted=true; state.submittedAt=Date.now(); save();
   clearInterval(timerInt);
   showResult();
+  sendResult();
   toast(auto ? "خلص الوقت ⏰ تم تسليم الامتحان تلقائيًا" : "تم تسليم الامتحان ✓ بالتوفيق");
 }
 function restart(){
@@ -686,6 +774,7 @@ $("submitBtn").addEventListener("click",function(){
   if(flagged>0) msg+=" (وفيه "+flagged+" سؤال معلّم ⚑ للمراجعة)";
   confirmModal("تسليم الامتحان",msg,function(){ submit(false); });
 });
+$("retrySendBtn").addEventListener("click",function(){ sendResult(); });
 $("retakeBtn").addEventListener("click",function(){
   confirmModal("امتحان جديد؟","هيتمسح المحاولة الحالية ونتيجتها، وتبدأي امتحان جديد من الأول. متأكدة؟",restart);
 });
@@ -730,7 +819,7 @@ document.addEventListener("click",function(e){
   var saved=load();
   if(saved && saved.name && saved.answers){
     state=saved;
-    if(state.submitted){ showResult(); return; }
+    if(state.submitted){ showResult(); sendResult(); return; }
     if(state.endAt && state.endAt>Date.now()){ enterExam(); toast("كمّلي من مكانك يا "+state.name+" — إجاباتك محفوظة والوقت شغّال ⏱"); return; }
     if(state.endAt){ submit(true); return; }
   }
