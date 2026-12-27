@@ -428,7 +428,8 @@ var LETTERS = ["A","B","C","D"];
 var state = null;
 function freshState(name){
   return {name:name||"", answers:{mcq:{},tf:{},complete:{},img:{},essay:{}},
-          flags:{}, endAt:0, submitted:false, submittedAt:0, resultSent:false, resultSentAt:0};
+          flags:{}, endAt:0, submitted:false, submittedAt:0, resultSent:false, resultSentAt:0,
+          resultSaved:false, resultSavedAt:0};
 }
 function save(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
@@ -594,8 +595,10 @@ function resultMessage(g){
   lines.push("يا بيسو، صحّح المقالي من 25 وضيفه على "+g.total+" عشان تطلع الدرجة النهائية من 100 ❤️");
   return lines.join("\n");
 }
-/* ---- Automatic result submission to بيسو (email via FormSubmit) ---- */
+/* ---- Automatic result submission to بيسو (email via FormSubmit + Supabase) ---- */
 var RESULT_ENDPOINT = "https://formsubmit.co/ajax/e9a4f399f5b4c1935ee666f8457d29b7";
+var SUPABASE_ENDPOINT = "https://hurtvjvzccwdryvpzafq.supabase.co/rest/v1/exam_results";
+var SUPABASE_KEY = "sb_publishable_7tdeqx6d2j4F8Yl8uFlvog_KDXZvzQO";
 var sendingResult = false;
 function setSendStatus(text, cls, showRetry){
   var box = $("sendStatus"); if(!box) return;
@@ -642,31 +645,76 @@ function resultPayload(g){
   });
   return payload;
 }
+function supabasePayload(g){
+  return {
+    name: state.name,
+    objective_score: g.total,
+    part1: g.per.mcq,
+    part2: g.per.tf,
+    part3: g.per.complete,
+    part4: g.per.img,
+    duration: fmtDuration(),
+    essays: ESSAY.map(function(item,i){
+      return {question: item.q,
+              answer: (state.answers.essay[i]||"").trim() || "(لم تُجب)"};
+    }),
+    wrong_questions: wrongSummary()
+  };
+}
 function sendResult(){
-  if(state.resultSent){ setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false); return; }
+  if(state.resultSent && state.resultSaved){
+    setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false); return;
+  }
   if(sendingResult) return;
   sendingResult = true;
   var token = state.submittedAt;
   setSendStatus("جاري إرسال النتيجة لبيسو تلقائيًا…","",false);
-  var done = function(){ sendingResult = false; };
-  fetch(RESULT_ENDPOINT, {
-    method: "POST",
-    headers: {"Content-Type":"application/json", "Accept":"application/json"},
-    body: JSON.stringify(resultPayload(grade()))
-  }).then(function(res){
-    if(!res.ok) throw new Error("HTTP "+res.status);
-    return res.json().catch(function(){ return {}; });
-  }).then(function(data){
-    if(data && (data.success===false || data.success==="false"))
-      throw new Error("send rejected");
-    if(state.submitted && state.submittedAt===token){
-      state.resultSent = true; state.resultSentAt = Date.now(); save();
+  var g = grade();
+  var jobs = [];
+  function settle(p){
+    return p.then(function(){ return true; }, function(){ return false; });
+  }
+  function stillCurrent(){
+    return state.submitted && state.submittedAt===token;
+  }
+  if(!state.resultSent){
+    jobs.push(settle(fetch(RESULT_ENDPOINT, {
+      method: "POST",
+      headers: {"Content-Type":"application/json", "Accept":"application/json"},
+      body: JSON.stringify(resultPayload(g))
+    }).then(function(res){
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      return res.json().catch(function(){ return {}; });
+    }).then(function(data){
+      if(data && (data.success===false || data.success==="false"))
+        throw new Error("send rejected");
+      if(stillCurrent()){
+        state.resultSent = true; state.resultSentAt = Date.now(); save();
+      }
+    })));
+  }
+  if(!state.resultSaved){
+    jobs.push(settle(fetch(SUPABASE_ENDPOINT, {
+      method: "POST",
+      headers: {"apikey": SUPABASE_KEY,
+                "Authorization": "Bearer "+SUPABASE_KEY,
+                "Content-Type": "application/json"},
+      body: JSON.stringify(supabasePayload(g))
+    }).then(function(res){
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      if(stillCurrent()){
+        state.resultSaved = true; state.resultSavedAt = Date.now(); save();
+      }
+    })));
+  }
+  Promise.all(jobs).then(function(){
+    sendingResult = false;
+    if(!stillCurrent()) return;
+    if(state.resultSent && state.resultSaved)
       setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false);
-    }
-  }).catch(function(){
-    if(state.submitted && state.submittedAt===token)
+    else
       setSendStatus("تعذّر إرسال النتيجة تلقائيًا — اتأكدي من النت وحاولي تاني، أو استخدمي زر واتساب تحت.","err",true);
-  }).then(done, done);
+  });
 }
 function showResult(){
   var g = grade();
@@ -689,7 +737,7 @@ function showResult(){
   $("reviewBody").innerHTML = PARTS.map(function(p){
     return partBanner(p) + p.data.map(function(_,i){ return questionHTML(p,i,true); }).join("");
   }).join("");
-  if(state.resultSent) setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false);
+  if(state.resultSent && state.resultSaved) setSendStatus("تم إرسال النتيجة لبيسو تلقائيًا ✓","ok",false);
   else if(!sendingResult) setSendStatus("جاري إرسال النتيجة لبيسو تلقائيًا…","",false);
   window.scrollTo({top:0,left:0,behavior:"instant"});
 }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نتائج امتحان تقى - تشريح إشعاعي</title>
+<style>
+*{box-sizing:border-box;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+body{margin:0;background:linear-gradient(160deg,#0a1633,#12265c);color:#f4f6ff;min-height:100vh;padding:20px}
+.wrap{max-width:900px;margin:0 auto}
+h1{color:#f2c14e;text-align:center;font-size:26px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(242,193,78,.35);border-radius:16px;padding:18px;margin:16px 0}
+input,button{font-size:17px;padding:12px;border-radius:10px;border:1px solid #f2c14e}
+input{background:#0d1c42;color:#fff;width:180px;text-align:center}
+button{background:#f2c14e;color:#0a1633;font-weight:700;cursor:pointer}
+.score{font-size:34px;font-weight:800;color:#7ee2a0}
+.parts{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.parts span{background:rgba(255,255,255,.09);padding:8px 12px;border-radius:20px}
+.essay{background:rgba(0,0,0,.25);border-radius:12px;padding:12px;margin:10px 0;white-space:pre-wrap;line-height:1.8}
+.essay b{color:#f2c14e}
+.mark{width:70px}
+.final{font-size:22px;color:#f2c14e;font-weight:800}
+.muted{opacity:.75;font-size:14px}
+.center{text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎓 نتائج امتحان تقى — التشريح الإشعاعي</h1>
+<div id="gate" class="card center">
+<p>الصفحة دي لبيسو بس. دخّل الرقم السري:</p>
+<input id="pin" type="password" inputmode="numeric" placeholder="••••">
+<button onclick="unlock()">دخول</button>
+<p id="err" style="color:#ff9c9c"></p>
+</div>
+<div id="list" style="display:none"></div>
+</div>
+<script>
+const KEY='sb_publishable_7tdeqx6d2j4F8Yl8uFlvog_KDXZvzQO';
+const URL='https://hurtvjvzccwdryvpzafq.supabase.co/rest/v1/exam_results?select=*&order=created_at.desc';
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function unlock(){
+ if(document.getElementById('pin').value!=='9900'){document.getElementById('err').textContent='رقم سري غلط';return}
+ document.getElementById('gate').style.display='none';
+ const list=document.getElementById('list');list.style.display='block';list.innerHTML='<div class="card center">بجيب النتائج…</div>';
+ try{
+  const r=await fetch(URL,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+  const rows=await r.json();
+  const real=rows.filter(x=>x.name!=='اختبار النظام');
+  if(!real.length){list.innerHTML='<div class="card center">لسه مفيش نتائج. أول ما تقى تسلّم الامتحان نتيجتها هتظهر هنا على طول.</div>';return}
+  list.innerHTML=real.map((x,i)=>{
+   const essays=Array.isArray(x.essays)?x.essays:[];
+   return `<div class="card">
+    <div><b style="font-size:20px">${esc(x.name)}</b> <span class="muted">${new Date(x.created_at).toLocaleString('ar-EG')}</span></div>
+    <div class="score">${esc(x.objective_score)} / 75</div>
+    <div class="parts"><span>MCQ: ${esc(x.part1)}/30</span><span>صح/غلط: ${esc(x.part2)}/15</span><span>أكمل: ${esc(x.part3)}/10</span><span>صور: ${esc(x.part4)}/20</span><span>المدة: ${esc(x.duration)}</span></div>
+    ${x.wrong_questions?`<p class="muted">الأسئلة الغلط: ${esc(x.wrong_questions)}</p>`:''}
+    <h3 style="color:#f2c14e">إجابات المقالي — صححها من 25</h3>
+    ${essays.map((e,j)=>`<div class="essay"><b>${j+1}. ${esc(e.question||'')}</b>\n${esc(e.answer||'— فاضية —')}\nدرجة السؤال (0-5): <input class="mark" type="number" min="0" max="5" step="0.5" value="0" oninput="calc(${i},${x.objective_score})" data-card="${i}"></div>`).join('')}
+    <p class="final" id="final${i}">النهائية: ${esc(x.objective_score)} / 100 (لسه المقالي)</p>
+   </div>`}).join('');
+ }catch(e){list.innerHTML='<div class="card center">حصلت مشكلة في جلب النتائج، حدّث الصفحة وحاول تاني.</div>'}
+}
+function calc(i,obj){
+ let sum=0;document.querySelectorAll(`input[data-card="${i}"]`).forEach(inp=>{let v=parseFloat(inp.value)||0;v=Math.max(0,Math.min(5,v));sum+=v});
+ document.getElementById('final'+i).textContent=`النهائية: ${obj} + ${sum} = ${obj+sum} / 100`;
+}
+document.getElementById('pin').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
+</script>
+</body>
+</html>
